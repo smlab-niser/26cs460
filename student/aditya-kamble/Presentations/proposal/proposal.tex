@@ -1,0 +1,89 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\setbeamertemplate{navigation symbols}{}
+\usetheme{CambridgeUS}
+\usepackage{tabularx}
+\usepackage{graphicx}
+
+\graphicspath{
+  {figures/}
+}
+
+\title{Pulse Discrimination in Low-Threshold Detector}
+\author{Aditya Pravin Kamble}
+\date{2 September 2026}
+
+\begin{document}
+
+\begin{frame}{Introduction}
+  \begin{columns}[T, onlytextwidth]  
+   \begin{column}{0.45\textwidth}
+     \footnotesize{
+     \textbf{Experiment and Dataset}
+\begin{itemize}
+    \item Low-threshold detector study using a sapphire sensor.
+    \item Sapphire channels B and C are used for pulse discrimination.
+    \item Each event is represented by 23 features:
+    11 features per channel and one relative-timing feature.
+    \item Available datasets at 0 V, 50 V and 100 V.
+    \item Five pulse categories:
+      \begin{itemize}
+        \scriptsize{\item Good pulses
+        \item Saturated pulses
+        \item Pile-up pulses
+        \item Noise
+      \item Ringing}
+    \end{itemize}
+\end{itemize}
+}
+   \end{column}
+
+   \begin{column}{0.55\textwidth}
+     \begin{figure}[htb!]
+       \centering
+       \includegraphics[width=\linewidth]{tsne_dbscan_plot.pdf}
+       \caption{t-SNE and DBSCAN response plots}
+       \label{fig:tsnedbscan}
+     \end{figure}
+     \fbox{%
+        \parbox{0.95\linewidth}{%
+            \scriptsize
+            \textbf{Development of a large-mass, low-threshold detector system with simultaneous measurements of athermal phonons and scintillation light}
+
+            \vspace{0.1cm}
+
+            \textit{M. Chaudhuri et.al}
+        }%
+    }
+
+   \end{column}
+ \end{columns}
+\end{frame}
+
+\begin{frame}{Problem Statement and Timeline}
+\scriptsize 
+    \textbf{Evaluating Clustering Strategies for Pulse Discrimination}
+
+  \begin{enumerate}
+    \item Does clustering directly in the original feature space perform differently?
+    \item Does HDBSCAN handle clusters of varying density better?
+    \item Does UMAP(2D) + HDBSCAN improve clustering?
+    \item Does a 5-10 D UMAP representation retain useful structure lost in 2D?
+\end{enumerate}
+\vspace{0.4cm}
+\textbf{Timeline}
+
+\begin{itemize}
+        \item \textbf{-Oct18: }identify and extract the 23 features from the raw data (about 4000 events for each voltage)
+        \item \textbf{-Oct18: }select representative real pulses:\\
+          (in the paper, 9 each for good, saturated, and pile-up; 3 each for noise and ringing).
+        \item \textbf{-Oct26: }Apply t-SNE (2D) and DBSCAN as the baseline method.
+        \item \textbf{-Nov2: }Apply DBSCAN directly to the standardized 23-feature data, without dimensionality reduction
+        \item \textbf{-Nov9: }Apply HDBSCAN directly to the standardized 23-feature data.
+        \item \textbf{-Nov16: }UMAP (2D)+  HDBSCAN.
+        \item \textbf{-Nov23: }UMAP (kD) + HDBSCAN
+        \item Compare the clustering results and summarize the differences between the methods.
+\end{itemize}
+
+\end{frame}
+
+\end{document}

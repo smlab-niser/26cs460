@@ -1,0 +1,111 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.68in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{caption}
+\captionsetup{hypcap=false}
+
+\graphicspath{
+  {figures/}
+}
+
+\title{Pulse Discrimination in a Low-Threshold Detector}
+\author{Aditya Pravin Kamble\\CS460/660 -- Machine Learning}
+\date{7 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Low-threshold cryogenic detectors record genuine interaction signals along with noise and other unwanted pulses. Separating good pulses is important for reliable energy measurement and physics analysis. In this work, we study pulse features from two Sapphire readout channels and test dimensionality reduction with t-SNE and UMAP, followed by DBSCAN clustering. We first examine the embeddings and clustering results using the available real data and a manually labelled sample. The results are preliminary because the labels are incomplete and contain mistakes.
+\end{abstract}
+
+\section{Introduction}
+Cryogenic detectors are used in rare-event searches, including dark matter and coherent neutrino scattering experiments. In the detector studied here, a Sapphire absorber is read out by Transition Edge Sensors (TESs) on channels B and C and is paired with a Silicon detector \cite{base}. An interaction in Sapphire produces athermal phonons, which are measured by the Sapphire TESs, and scintillation photons, which enter the Silicon detector and produce electron-hole pairs. When a high voltage is applied across Silicon, the drifting charges produce additional phonons through the Neganov-Trofimov-Luke (NTL) effect. The recorded Sapphire waveforms include good pulses as well as pile-up from overlapping interactions, saturated pulses, baseline noise and electronic ringing. These unwanted pulses can affect energy measurement and may be mistaken for physical events. We therefore aim to identify good pulses reliably before further physics analysis.
+
+\section{Related Work}
+A common approach to pulse selection is to compare measured waveforms with a reference pulse shape. Chaudhuri et al. studied the same detector system and used 23 pulse features from the Sapphire channels, followed by t-SNE and DBSCAN, to identify groups of similar pulses \cite{base,tsne,dbscan}. Their work provides the starting point for our analysis. We first follow the t-SNE plus DBSCAN approach and also test UMAP as an alternative way to represent the data in two dimensions \cite{umap}.
+
+\section{Dataset and Features}
+The real dataset contains 4901, 5052 and 6681 events at Si high-voltage biases of 0, 50 and 100\,V, respectively. The Sapphire bias is fixed at 0\,V. Each event is a 2\,ms waveform sampled every 1\,$\mu$s, with the trigger at 500\,$\mu$s. We use only Sapphire channels B and C.
+
+Each event is represented by 23 features: 11 from each channel and one feature combining information from both channels. The channel features describe noise (pre-pulse standard deviation, post-pulse standard deviation and maximum tail), pulse position (maximum time, minimum time and peak amplitude), and pulse shape (rise time, fall time, FW10M, FWHM and FW90M). The additional feature is the standard deviation of the peak amplitudes in channels B and C. Before feature extraction, we subtract the waveform baseline. Missing feature values are filled with the median and flagged. The features are then scaled using RobustScaler and transformed with the inverse hyperbolic sine function.
+
+\section{Methods}
+We use t-SNE to represent the 23 features in two dimensions. We vary perplexity from 5 to 100 and compare trustworthiness, nearest-neighbour overlap (for $k=10, 30, 100$) and silhouette score. A run to 3000 iterations shows little change after about 1500, so we use perplexity 50 and 2000 iterations. PCA initialisation, seed 42, automatic learning rate and Euclidean distance are fixed \cite{tsne}.
+
+For UMAP, we vary the number of neighbours from 5 to 200 at a minimum distance of 0.5, then vary the minimum distance from 0 to 0.99 with 30 neighbours. We use a minimum distance of 0.0, with 15 neighbours at 0 and 50\,V and 30 at 100\,V. PCA initialisation, Euclidean distance and seed 42 are fixed \cite{umap}.
+
+We apply DBSCAN to each embedding. We choose $\varepsilon$ from the elbow of the sorted k-distance curve while varying \texttt{min\_samples}; points outside dense groups are marked as noise \cite{dbscan}.
+
+\section{Preliminary Results}
+The two-dimensional t-SNE and UMAP plots show groups of events at all three Si bias voltages. We then applied DBSCAN to these embeddings. The available efficiency and purity values are listed in \cref{tab:real_scores}. No score was reported for 50\,V in this initial analysis.
+
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\captionof{table}{Preliminary efficiency and purity from the manually labelled real data. Values are in percent.}
+\label{tab:real_scores}
+\begin{tabular}{lccc}
+\toprule
+Method & 0\,V & 50\,V & 100\,V \\
+\midrule
+t-SNE 2D + DBSCAN & 59.748 / 97.603 & -- & 64.761 / 93.793 \\
+UMAP 2D + DBSCAN  & 55.075 / 96.928 & -- & 63.809 / 93.706 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For 0\,V, \cref{fig:manual_eval} compares the DBSCAN clusters found in the t-SNE and UMAP embeddings with the available manual labels. The upper panels show the clustering results, while the lower panels show the manually assigned labels on the corresponding embeddings. At 0\,V, the t-SNE result has seven clusters and 1.8\% noise, while the UMAP result has six clusters and 3.3\% noise. The plots show groups in the data, but these groups do not by themselves establish which pulses are physically good.
+
+\begin{center}
+\includegraphics[width=0.96\columnwidth]{man_label}
+\captionof{figure}{DBSCAN results for 0\,V. The upper panels show clusters from t-SNE (left) and UMAP (right); the lower panels show the available manual labels on the same embeddings.}
+\label{fig:manual_eval}
+\end{center}
+
+\newpage
+\section{Limitations and Next Steps}
+The real data do not have complete or reliable labels. We manually labelled about 4000 events out of approximately 17,000, so most events remain unlabelled. We also found mistakes in our labels: some low-amplitude pulses were labelled as noise, although many of them were actually good pulses. As a result, the efficiency and purity values in \cref{tab:real_scores} are only preliminary and cannot be treated as a reliable measure of the methods' performance. The comparison is also limited to the available labelled events.
+
+The next steps are to improve the quality of the labels, study HDBSCAN, test UMAP embeddings with more than two dimensions, and apply clustering directly to the original feature space. These steps will help us assess whether the observed groups can be used to select good pulses more reliably.
+
+\section{Conclusion}
+At this stage, we have built a feature-based analysis and clustering workflow and tested it on the available real data. The plots show groups in the embeddings, but incomplete and inaccurate labels prevent a reliable evaluation of good-pulse selection. The next stage will improve the labelled sample and extend the comparison to HDBSCAN, higher-dimensional UMAP and clustering in the original feature space.
+
+\section*{Acknowledgements}
+We thank Dr. Subhankar Mishra for his support and Dr. Bedangadas Mohanty and Dr. Varchaswi Kashyap for their guidance on the detector and the data.
+
+\begin{thebibliography}{9}
+\footnotesize
+\raggedright
+\setlength{\itemsep}{0pt}
+
+\bibitem{base}
+M. Chaudhuri et al.,
+\href{https://doi.org/10.1016/j.nima.2023.168374}{``Development of a large-mass, low-threshold detector system with simultaneous measurements of athermal phonons and scintillation light,''}
+\textit{Nucl. Instrum. Methods Phys. Res. A}, vol. 1053, 168374 (2023).
+
+\bibitem{tsne}
+L. van der Maaten and G. Hinton,
+\href{https://www.jmlr.org/papers/v9/vandermaaten08a.html}{``Visualizing data using t-SNE,''}
+\textit{J. Mach. Learn. Res.}, vol. 9, pp. 2579--2605 (2008).
+
+\bibitem{umap}
+L. McInnes, J. Healy and J. Melville,
+\href{https://arxiv.org/abs/1802.03426}{``UMAP: Uniform manifold approximation and projection for dimension reduction,''}
+ arXiv:1802.03426 (2018).
+
+\bibitem{dbscan}
+M. Ester, H. P. Kriegel, J. Sander and X. Xu,
+\href{https://cdn.aaai.org/KDD/1996/KDD96-037.pdf}{``A density-based algorithm for discovering clusters in large spatial databases with noise,''}
+ in \textit{Proc. KDD}, pp. 226--231 (1996).
+
+\end{thebibliography}
+
+\end{document}

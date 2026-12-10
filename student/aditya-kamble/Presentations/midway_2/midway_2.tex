@@ -1,0 +1,594 @@
+%%%%%%%%%%%%
+% This presentation is detailed, to be presented with subject expert present.
+%%%%%%%%%%%%
+
+\documentclass[aspectratio=169,10pt]{beamer}
+\setbeamertemplate{navigation symbols}{}
+\usetheme{CambridgeUS}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage[normalem]{ulem}
+\usepackage{pifont}
+\newcommand{\done}{\item[\textcolor{green!50!black}{\ding{51}}]}
+\newcommand{\todo}{\item[\textcolor{red!70!black}{\ding{55}}]}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{graphicx}
+\usetikzlibrary{shapes.geometric, arrows}
+\setbeamertemplate{caption}[numbered]
+\setbeamerfont{caption}{size=\scriptsize}
+
+\pdfstringdefDisableCommands{
+    \def\\{ }
+}
+\graphicspath{
+  {figures/}
+}
+\input{styles}
+% =============================================================
+\title{Pulse Discrimination in Low Threshold Detector}
+\author[Aditya]{\textbf{Aditya Pravin Kamble} \\[0.4cm]
+  \small \hspace{0.1cm}\textbf{Instructor:} Dr. Subhankar Mishra\\[0.15cm]
+\small \textbf{Project Guide:} Dr. Bedangadas Mohanty\\
+  \small \hspace{1.9cm}Dr. Varchaswi Kashyap
+}
+\institute[NISER]{National Institute of Science Education and Research, Bhubaneswar}
+\date{7 November 2026}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\begin{frame}{Detector}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.5\textwidth}
+
+      \vspace{-0.4cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.75\linewidth]{det_schema.png}
+        \caption{Schematics of the Detector (cyan: Si; orange: Sapphire)}
+        \label{fig:det_schema}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{tikzpicture}[node distance = 1cm]
+        \node (cen) [a39] {\scriptsize Energy deposited in Sapphire};
+        \node (sap) [a19, below of=cen, xshift=-1.75cm] {\scriptsize athermal phonons};
+        \node (sap1) [a19, below of=sap] {\scriptsize Sapphire TES};
+        \node (sap2) [summ9, below of=sap1] {\scriptsize Sapphire phonon signal};
+        \node (sil) [a29, below of=cen, xshift=1.75cm] {\scriptsize Scintillation photons};
+        \node (sil1) [a39, below of=sil] {\scriptsize Si Detector};
+        \node (sil2) [a29, below of=sil1] {\scriptsize e- h+ pairs and phonons};
+        \node (sil3) [a29, below of=sil2] {\scriptsize NTL amplification};
+        \node (sil4) [summ9, below of=sil3] {\scriptsize Silicon phonon signal};
+
+        \draw [arrow] (cen) -- (sap);
+        \draw [arrow] (sap) -- (sap1);
+        \draw [arrow] (sap1) -- (sap2);
+        \draw [arrow] (cen) -- (sil);
+        \draw [arrow] (sil) -- (sil1);
+        \draw [arrow] (sil1) -- (sil2);
+        \draw [arrow] (sil2) -- (sil3);
+        \draw [arrow] (sil3) -- (sil4);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Dataset}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.5\textwidth}
+    \begin{itemize}
+      \item Detector operated at Sapphire bias = 0V
+    \begin{center}
+      \vspace{0.2cm}
+      \begin{tabular}{ | m{6em} | m{2cm} | }
+        \hline
+        \textbf{Si HV bias} & \textbf{Pulses} \\
+        \hline
+        0V & 4901 \\
+        \hline
+        50V & 5052 \\
+        \hline
+        100V & 6681 \\
+        \hline
+      \end{tabular}
+      \vspace{0.2cm}
+    \end{center}
+      \item Sampling window for each event is 2 ms long, having about 2000 sample points \\(1 $\mu$s sampling rate)
+      \item Trigger at $500 \mu s$
+      \item Only Sapphire channels B and C are used
+    \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{23 features = 11 $\times 2$ channels + 1}
+      \begin{itemize}
+        \item \textbf{Noise:} pre-pulse SD, post-pulse SD, max tail 
+        \item \textbf{Position:} max time, min time, peak 
+        \item \textbf{Shape:} rise time, fall time, FW10M, FWHM, FW90M 
+        \item \textbf{cross-channel:} Max SD 
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Features and Pulse Types}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.78\textwidth}
+       \vspace{0.7cm}
+      \begin{figure}[htb!]
+        % \centering
+        \includegraphics[width=0.95\linewidth]{biginfo.png}
+        \caption{Description of the feature vector. $\{\text{ch}\}$ refers to channels B and C}
+        \label{fig:biginfo}
+      \end{figure}
+      \fbox{%
+        \parbox{0.95\linewidth}{%
+            \scriptsize
+          \textbf{Development of a large-mass, low-threshold detector system with simultaneous measurements of athermal phonons and scintillation light}
+
+          \vspace{0.1cm}
+
+          \textit{M. Chaudhari et.al}
+        }%
+    }
+          \end{column}
+    \begin{column}{0.20\textwidth}
+      \vspace{-0.4cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=\linewidth]{pulse_classes.png}
+        \caption{Pulse Classes}
+        \label{fig:1}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Machine Learning Pipeline}
+  \begin{tikzpicture}[node distance=2cm]
+    \node (n1) [a1] {N pulses};
+    \node (n2) [a1, right of=n1, xshift=2cm] {\shortstack{23 features \\ per pulse}};
+    \node (n3) [a2, right of=n2, xshift=2cm] {CLASSIFICATION};
+    \node (n4) [a1, right of=n3, xshift=2cm] {\shortstack{5 classes \\ (ideally)}};
+    \node (n5) [a3, below of=n3, xshift=-2.5cm] {\shortstack{\textbf{Reduction} \\ tSNE \\UMAP}};
+    \node (n6) [a3, below of=n3, xshift=2.5cm] {\shortstack{\textbf{Clustering} \\ DBSCAN \\ HDBSCAN(tbd)}};
+
+    \draw [arrow] (n1) -- (n2);
+    \draw [arrow] (n2) -- (n3);
+    \draw [arrow] (n3) -- (n4);
+    \draw [arrow] (n3) -- (n5);
+    \draw [arrow] (n3) -- (n6);
+  \end{tikzpicture}
+  \vspace{0.5cm}
+  \begin{itemize}
+    \item \textbf{Preprocessing:} baseline subtraction, median fill + missing flags, RobustScaler + arcsinh
+    \item \textbf{Scoring:} Efficiency and Purity
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Reduction}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \vspace{-0.5cm}
+      \begin{center}
+        \textbf{tSNE}\\
+        \small{t-distributed Stochastic Neighbor Embedding}
+      \end{center}
+      \scriptsize
+      \begin{itemize}
+        \item high dim similarity
+          \vspace{-0.4cm}
+        {\scriptsize
+        \begin{equation*}
+          p_{j|i} = \frac{\exp\left(-\|x_i-x_j\|^2/2\sigma_i^2\right)}{\sum_{k\neq i} \exp\left(-\|x_i-x_k\|^2/2\sigma_i^2\right)}
+        \end{equation*}}
+
+      \item low dim similarity
+          \vspace{-0.4cm}
+        {\scriptsize
+        \begin{equation*}
+          q_{ij} = \frac{\left(1+\|y_i-y_j\|^2\right)^{-1}}{\sum_{k\neq l}\left(1+\|y_k-y_l\|^2\right)^{-1}}
+        \end{equation*}}
+        \item minimise KL
+          \[
+            \text{KL} = \sum_i p_i \log \left(\dfrac{p_i}{q_i}\right)
+          \]
+        \item \textbf{hyperparameters:} perplexity, max\_iter 
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \vspace{-0.5cm}
+      \begin{center}
+        \textbf{UMAP}\\ \small{Uniform Manifold Approximation and Projection}
+      \end{center}
+      \scriptsize
+      \begin{itemize}
+        \item high dim similarity
+          \vspace{-0.3cm}
+          \begin{equation*}
+            p_{j|i} = 
+            \begin{cases}
+              1, & d(x_i,x_j) \leq \rho_i \\
+              [6pt]\exp\left(-\dfrac{d(x_i,x_j)-\rho_i}{\sigma_i}\right), & d(x_i,x_j) > \rho_i
+            \end{cases}
+          \end{equation*}
+        
+        \item low dim similarity
+          \vspace{-0.3cm}
+          \begin{equation*}
+            q_{ij} = \frac{1}{1+a\|y_i-y_j\|^{2b}}
+          \end{equation*}
+        
+        \item minimise Cross Entropy
+          \[
+            \text{CE} = \sum_i p_i \log \left(\frac{p_i}{q_i}\right) + (1-p_i) \log \left(\dfrac{(1-p_i)}{(1-q_i)}\right)
+          \]
+        \item \textbf{hyperparameters:} n\_neighbors, min\_dist, n\_epochs 
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Clustering}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \vspace{-0.5cm}
+      \begin{center}
+        \textbf{DBSCAN}\\ \small{Density-Based Spatial Clustering of Applications with Noise}
+      \end{center}
+      \small
+      \begin{itemize}
+        \item Groups dense points; sparse points are \emph{noise} ($-1$)
+        \item No preset cluster number; any shape
+        \item \textbf{hyperparameters:} eps, min\_samples
+      \end{itemize}
+      \textbf{How it works}
+\begin{itemize}\setlength\itemsep{1pt}
+  \item $\varepsilon$-neighbourhood: $N_\varepsilon(p)=\{q:\ \|p-q\|\le\varepsilon\}$
+  \item \textbf{Core}: $|N_\varepsilon(p)|\ge\texttt{min\_samples}$ (point itself counts)
+  \item \textbf{Border}: within $\varepsilon$ of a core point. \textbf{Noise}: neither
+  \item Cluster = core points chained by overlapping neighbourhoods, plus border points
+\end{itemize}
+
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \scriptsize
+      \textbf{Choosing $\varepsilon$: the $k$-distance curve}
+\begin{enumerate}\setlength\itemsep{1pt}
+  \item For each point, find the distance to its $k$-th nearest neighbour, $k=\texttt{min\_samples}$
+  \item Sort these distances and plot them
+  \item Flat: dense regions. Steep rise: isolated points
+  \item Take $\varepsilon$ at the elbow
+\end{enumerate}
+% \vspace{-0.2cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.7\linewidth]{kdistfig.png}
+        \caption{k-dist plot}
+        \label{fig:kdistfig}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{t-SNE Hyperparameter Study}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.45\textwidth}
+      \small
+      \begin{itemize}
+        \item choosing appropriate perplexity and max\_iter
+        \item fixed parameters:
+          \begin{enumerate}
+            \scriptsize
+            \item init = PCA
+            \item seed = 42
+            \item learning\_rate = auto
+            \item metric = Euclidean
+          \end{enumerate}
+        \item for some fixed perplexity, ran tsne till max\_iter = 3000. No change after about 1500 iterations, \ref{fig:tsne100_conv}
+        \item for perplexities : 5 to 100, 
+          \begin{enumerate}
+            \scriptsize
+            \item kNN (in 23D and in 2D), for k = 10, 30, 100
+            \item evaluate \textbf{trustworthiness}, \ref{fig:tsne100_perp_metrics}(left)
+            \item \textbf{kNN overlap}, \ref{fig:tsne100_perp_metrics}(center)
+            \item \textbf{silhouette\_score}, \ref{fig:tsne100_perp_metrics}(right)
+          \end{enumerate}
+      \end{itemize}
+      \centering
+      \begin{tikzpicture}
+        \node (tsne1) [summ] {perplexity = 50; max\_iter = 2000};
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \vspace{-0.2cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.7\linewidth]{tsne100_conv.png}
+        \caption{Convergence plots (100V)}
+        \label{fig:tsne100_conv}
+      \end{figure}
+      \vspace{-0.5cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{tsne100_perp_metrics.png}
+        \caption{Perplexity metrics plots (100V)}
+        \label{fig:tsne100_perp_metrics}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+\begin{frame}{t-SNE plots}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{tsne2d_BC_0V.png}
+        \caption{t-SNE 2D plot for 0V}
+        \label{fig:tsne0_2d}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{tsne2d_BC_50V.png}
+        \caption{t-SNE 2D plot for 50V}
+        \label{fig:tsne50_2d}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{tsne2d_BC_100V.png}
+        \caption{t-SNE 2D plot for 100V}
+        \label{fig:tsne100_2d}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{UMAP Hyperparameter Study}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{itemize}
+        \item choosing appropriate n\_neighbors and min\_dist
+        \item fixed parameters:
+          \begin{enumerate}
+            \scriptsize
+            \item n\_components = 2
+            \item init = PCA
+            \item seed = 42
+            \item metric = Euclidean
+          \end{enumerate}
+        \item varied n\_neighbors from 5 to 200 with min\_dist = 0.5
+        \item after setting n\_neighbors = 30, varied min\_dist from 0 to 0.99
+      \end{itemize}
+      \vspace{0.2cm}
+      \centering
+      \begin{tikzpicture}
+        \node (tsne1) [summ] {n\_neighbors = 15/30; min\_dist = 0.0};
+      \end{tikzpicture}
+
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \vspace{-0.2cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.8\linewidth]{umap100_nneighbors_metrics.png}
+        \caption{n\_neighbors metrics plots (100V)}
+        \label{fig:umap100_nneighbors_metrics}
+      \end{figure}
+      \vspace{-0.5cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.8\linewidth]{umap100_min_dist_metrics.png}
+        \caption{min\_dist metrics plots (100V)}
+        \label{fig:umap100_min_dist_metrics}
+      \end{figure}
+
+    \end{column}
+  \end{columns}
+\end{frame}
+\begin{frame}{UMAP plots}
+   \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{umap0.png}
+        \caption{UMAP 2D plot for 0V}
+        \label{fig:umap0_2d}
+      \end{figure}
+      \begin{center}
+        n\_neighbors = 15
+      \end{center}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{umap50.png}
+        \caption{UMAP 2D plot for 50V}
+        \label{fig:umap50_2d}
+      \end{figure}
+      \begin{center}
+        n\_neighbors = 15
+      \end{center}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{umap100.png}
+        \caption{UMAP 2D plot for 100V}
+        \label{fig:umap100_2d}
+      \end{figure}
+      \begin{center}
+        n\_neighbors = 30
+      \end{center}
+    \end{column}
+  \end{columns} 
+\end{frame}
+
+\begin{frame}{DBSCAN Parameter Study}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item choosing appropriate eps and min\_samples
+        \item fixed parameters:
+          \begin{enumerate}
+            \item init = PCA
+            \item seed = 42
+            \item learning\_rate = auto
+            \item metric = Euclidean
+          \end{enumerate}
+      \end{itemize}
+      \centering
+      \vspace{0.3cm}
+      \begin{tikzpicture}
+        \node (tsne1) [summ] {eps ; min\_samples};
+      \end{tikzpicture}
+
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbsbig.png}
+        \caption{kdist and clustering-noise plots for 100V}
+        \label{fig:dbsbig}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{DBSCAN on 2D t-SNE}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbscan_0V.png}
+        \caption{tSNE+DBSCAN plot for 0V}
+        \label{fig:tdb0}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbscan_50V.png}
+        \caption{tSNE+DBSCAN plot for 50V}
+        \label{fig:tdb50}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbscan_100V.png}
+        \caption{tSNE+DBSCAN plot for 100V}
+        \label{fig:tdb100}
+      \end{figure}
+    \end{column}
+  \end{columns}
+  \begin{center}
+    \scriptsize
+    \begin{tabular}{ | m{3em} | m{1.5cm} | m{1cm} | }
+        \hline
+        \textbf{Bias} & \textbf{Efficiency} & \textbf{Purity} \\
+        \hline
+        0V & 59.748\% & 97.603\% \\
+        \hline
+        50V & -- & --\\
+        \hline
+        100V & 64.761\% & 93.793\%\\
+        \hline
+      \end{tabular}
+    \end{center} 
+\end{frame}
+
+\begin{frame}{DBSCAN on 2D UMAP}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbum0.png}
+        \caption{UMAP+DBSCAN plot for 0V}
+        \label{fig:dbum0}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbum50.png}
+        \caption{UMAP+DBSCAN plot for 50V}
+        \label{fig:dbum50}
+      \end{figure}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.9\linewidth]{dbum100.png}
+        \caption{UMAP+DBSCAN plot for 100V}
+        \label{fig:dbum100}
+      \end{figure}
+    \end{column}
+  \end{columns}
+  \begin{center}
+    \scriptsize
+    \begin{tabular}{ | m{3em} | m{1.5cm} | m{1cm} | }
+        \hline
+        \textbf{Bias} & \textbf{Efficiency} & \textbf{Purity} \\
+        \hline
+        0V & 55.075\% & 96.928\% \\
+        \hline
+        50V & -- & --\\
+        \hline
+        100V & 63.809\% & 93.706\% \\
+        \hline
+      \end{tabular}
+    \end{center} 
+\end{frame}
+
+\begin{frame}{Results}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.4\textwidth}
+      \scriptsize
+      \begin{itemize}
+  \item A cluster is \textbf{kept} as good if most of its labelled pulses are good. DBSCAN noise points are never kept.
+  \item \textbf{Efficiency} = $\dfrac{\text{good pulses in kept clusters}}{\text{all good pulses}}$.\\ It is the fraction of the good data we keep.
+\item \textbf{Purity} = $\dfrac{\text{good pulses in kept clusters}}{\text{all pulses in kept clusters}}$. \\ It is how clean the kept sample is.
+\item \textbf{Limitations and Some Issues:}
+  \begin{enumerate}
+    \scriptsize
+    \item This is only for 4000 labelled events out of $\approx$17000. 
+    \item Labelling mistake from my side, I considered low amplitude "pulses" as noise.
+      \item Many pulses I labelled as Noise (4), are genuinely good pulses.
+  \end{enumerate}
+\end{itemize}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \vspace{-0.5cm}
+      \begin{figure}[htb!]
+        \centering
+        \includegraphics[width=0.75\linewidth]{finsum.png}
+        \caption{Evaluation of classification for 0V}
+        \label{fig:finsum}
+      \end{figure}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Updated Timeline}
+  \begin{itemize}
+    \small
+    \done \textbf{-Oct18: }identify and extract the 23 features from the raw data (about 4000 events for each voltage)
+    \item \sout{\textbf{-Oct18: }select representative real pulses:}\\
+    \sout{(in the paper, 9 each for good, saturated, and pile-up; 3 each for noise and ringing)}
+    \done \textbf{-Oct26: }Apply t-SNE (2D) and DBSCAN as the baseline method.
+    \done \textbf{-Nov2: }UMAP (2D) and DBSCAN
+    \item \textbf{-Nov9: }Make labelled dataset for comparison
+    \item \textbf{-Nov16: }UMAP (2D)+  HDBSCAN
+    \item \textbf{-Nov16: }UMAP (kD) + HDBSCAN
+    \item \textbf{-Nov23: }Apply DBSCAN and HDBSCAN directly to the standardized 22-feature data.
+    \item Compare the clustering results and summarize the differences between the methods.
+  \end{itemize}
+\end{frame}
+\end{document}

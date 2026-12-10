@@ -1,0 +1,525 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{subcaption}
+\usepackage[
+    colorlinks=false,
+    linkbordercolor={0 0 1},
+    citebordercolor={0 0.6 0},
+    urlbordercolor={1 0 0},
+    pdfborder={0 0 1}
+]{hyperref}
+\usepackage{cleveref}
+\usepackage{xurl}
+\usepackage{placeins}
+\setlength{\emergencystretch}{2em}
+
+\title{Pulse Discrimination in Low-Threshold Detectors}
+\author{Aditya Pravin Kamble \\ CS460/660 - Machine Learning}
+\date{\today}
+
+\graphicspath{
+  {figs/}
+}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Low-threshold cryogenic detectors record genuine interaction signals as well as noise and other unwanted pulses. Separating good pulses is important for reliable physics analysis. We compare the t-SNE and DBSCAN method used in an earlier study with UMAP at different dimensions and with direct clustering in the original 23-feature space. We test DBSCAN and HDBSCAN at three Silicon bias voltages using labelled synthetic datasets. Direct HDBSCAN gives high efficiency and purity at all three voltages, while the performance of methods using dimensionality reduction depends strongly on the voltage and embedding dimension.
+\end{abstract}
+
+\section{Introduction}
+Cryogenic detectors are used in rare-event searches, including dark matter and coherent neutrino scattering experiments. In the detector studied here, a Sapphire crystal is read out by Transition Edge Sensors (TESs) on channels B and C and is paired with a Silicon detector \cite{base}. An interaction in Sapphire produces athermal phonons, measured by the Sapphire TESs, and scintillation photons, which enter the Silicon detector and produce electron-hole pairs. With a high voltage applied across Silicon, the drifting charges produce additional phonons through the Neganov-Trofimov-Luke (NTL) effect, increasing the measured signal. The recorded Sapphire waveforms include good pulses as well as pile-up (overlapping interactions), saturated pulses, baseline noise and electronic ringing. These unwanted pulses can affect energy measurement and may be mistaken for physical events. We therefore aim to select good pulses reliably before carrying out further physics analysis.
+
+\section{Related Work}
+A common way to select good pulses is to build a reference pulse template from the data, fit it to each waveform, and reject pulses with a large $\chi^2$. This method depends on the choice of the reference pulse, which is usually made by visual inspection \cite{base}. In the detector study considered here, an optimal filter is also used after pulse selection to estimate pulse amplitude and energy from the template and measured noise spectrum \cite{gatti,base}.
+
+Chaudhuri et al. applied t-SNE followed by DBSCAN to 23 features from Sapphire channels B and C \cite{base,tsne,dbscan}. They also evaluated the method on a labelled synthetic sample of 6008 pulses made by combining representative real pulses. They reported 99.8\% efficiency and 98.1\% purity. Although the clustering itself is unsupervised, labelled data are still needed to measure its performance. Here, we test whether UMAP and HDBSCAN, as well as clustering without dimensionality reduction, improve the selection across different Silicon bias voltages.
+\section{Method}
+
+\textbf{Features and preprocessing:} Each event is represented by 23 features: 11 from each Sapphire channel (noise, pulse position and shape) and one feature describing the spread in peak times in channels B and C. We subtract the median of the first 500~$\mu$s from each waveform. Events with failed feature extraction are removed; missing timing values are filled with the median and marked with an additional flag. We then apply RobustScaler and an $\operatorname{arcsinh}$ transform \cite{sklearn}.
+
+\textbf{Pipelines:} For each Si bias voltage, we evaluate t-SNE \cite{tsne} in 2D, UMAP \cite{umap} in 2D, 4D, 8D, 12D, 16D, and 20D, and clustering directly in the original 23-dimensional feature space. Each representation is clustered using DBSCAN \cite{dbscan} and HDBSCAN \cite{hdbscan}.
+
+\textbf{Scoring:} A cluster is \textit{kept} when more than half of its pulses are labelled as good. Noise points are not kept. We measure
+\begin{align*}
+\text{Efficiency} &= \frac{N_{\text{good, kept}}}{N_{\text{good}}},\\
+\text{Purity} &= \frac{N_{\text{good, kept}}}{N_{\text{kept}}}.
+\end{align*}
+The aim is to select good pulses, not to assign each rejected pulse to one of the four background classes.
+
+\section{Dataset and Experimental Setup}
+
+The real dataset contains 4901, 5052 and 6681 pulses at 0, 50 and 100\,V Si bias, respectively, with the Sapphire bias fixed at 0\,V. Each event is a 2\,ms waveform sampled every 1\,$\mu$s. Reliable labels are not available: manual labelling covers only about 4000 of the approximately 17,000 events and contains errors, see \cref{app:manual}. We therefore evaluate the methods on synthetic labelled datasets of 9001, 10,000 and 10,000 pulses at the three voltages, generated from representative real pulses, as described in \cref{app:datagen}. The same 23 features are used for all datasets. We do not use a train/test split: clustering is performed on each full synthetic dataset, and labels are used only afterwards to calculate efficiency and purity. Each configuration is run once.
+
+\section{Results}
+\vspace{-0.6cm}
+\begin{table}[htb!]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{0.92}
+\caption{Efficiency / purity (\%) for each pipeline.}
+\label{tab:main}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & \textbf{0 V} & \textbf{50 V} & \textbf{100 V}\\
+\midrule
+t-SNE 2D + DBSCAN & 35.4/97.7 & 91.7/99.8 & 44.7/98.2\\
+t-SNE 2D + HDBSCAN & 34.6/98.5 & 99.9/99.8 & 44.7/99.2\\
+\midrule
+UMAP 2D + DBSCAN & 35.4/97.4 & 78.2/99.7 & 50.0/97.1\\
+UMAP 2D + HDBSCAN & 100.0/97.4 & 100.0/99.5 & 100.0/67.2\\
+UMAP 4D + DBSCAN & 35.5/95.3 & 99.7/99.7 & 100.0/83.1\\
+UMAP 4D + HDBSCAN & 100.0/97.4 & 100.0/99.5 & 100.0/67.2\\
+UMAP 8D + DBSCAN & 100.0/97.8 & 99.8/99.6 & 100.0/67.0\\
+UMAP 8D + HDBSCAN & 97.7/98.7 & 100.0/59.9 & 97.1/68.2\\
+UMAP 12D + DBSCAN & 100.0/96.7 & 99.8/99.7 & 91.1/64.9\\
+UMAP 12D + HDBSCAN & 99.3/98.0 & 100.0/53.3 & 97.6/54.5\\
+UMAP 16D + DBSCAN & 100.0/97.8 & 99.9/99.7 & 100.0/63.7\\
+UMAP 16D + HDBSCAN & 98.3/98.8 & 100.0/52.6 & 97.6/68.2\\
+UMAP 20D + DBSCAN & 100.0/97.8 & 99.5/99.8 & 100.0/50.2\\
+UMAP 20D + HDBSCAN & 97.7/98.7 & 100.0/52.6 & 39.0/48.6\\
+\midrule
+DBSCAN (direct) & 100.0/99.5 & 100.0/82.1 & 100.0/100.0\\
+HDBSCAN (direct) & 100.0/98.7 & 100.0/99.8 & 100.0/98.9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \cref{tab:main} summarises the results; the complete results are provided in \cref{app:fullres}. The 2D methods with DBSCAN give high purity but miss many good pulses: efficiency ranges from 35.4\% to 91.7\%, while purity remains between 97.1\% and 99.8\%. The t-SNE baseline has efficiencies of 35.4\%, 91.7\% and 44.7\% at 0, 50 and 100\,V.
+
+Increasing the UMAP dimension improves DBSCAN at 0 and 50\,V. At 0\,V, efficiency rises from 35.4\% in 2D to about 100\% from 8D onwards, with purity around 97-98\%. At 50\,V, UMAP with DBSCAN gives both measures above 99.5\% from 4D onwards. However, UMAP with HDBSCAN at 8D and above has much lower purity, about 53-60\%. At 100\,V, no UMAP method with efficiency above 50\% has purity higher than 83.1\%.
+
+Direct HDBSCAN gives the most consistent result: efficiency is at least 99.96\% and purity ranges from 98.67\% to 99.82\% at all three voltages. Direct DBSCAN also has high efficiency, but its purity falls to 82.1\% at 50\,V. It marks about 35\%, 17.5\% and 46.6\% of events as noise at 0, 50 and 100\,V, respectively, compared with about 13-14\% for direct HDBSCAN.
+
+\section{Analysis and Limitations}
+
+Among the methods using dimensionality reduction, the 100\,V data are the most difficult to separate. The 2D t-SNE baseline maintains high purity but retains fewer than half of the good pulses (44.7\% efficiency). At 100\,V, all UMAP pipelines from 4D to 20D have relatively low purity, ranging from 48.6\% to 83.1\%. The most extreme case is UMAP 20D + DBSCAN, which forms a single cluster containing 9952 pulses with only 50.24\% purity. In contrast, direct HDBSCAN clustering of the original 23 features maintains high efficiency and purity.
+
+One possible explanation is that UMAP brings different pulse classes closer together in the reduced space, making them harder to separate during clustering. In DBSCAN, this may allow a single distance threshold, $\varepsilon$, to connect otherwise separate groups. However, this explanation has not been tested. A similar problem appears at 50\,V, where UMAP 8D-20D + HDBSCAN produces only 4-8 clusters, with 0-13 noise points and a purity of about 53-60\%. This suggests that different pulse groups may have been merged during clustering.
+
+Direct DBSCAN marks approximately 35\%, 17.5\%, and 46.6\% of events as noise at 0\,V, 50\,V, and 100\,V, respectively. Since noise points are excluded from the kept sample, they do not directly affect its purity. However, high purity is useful only when good pulses are also retained. Here, the efficiency remains close to 100\%, indicating that very few good pulses are rejected.
+
+\textbf{Limitations.} We evaluated the methods using synthetic pulses generated from representative real waveforms. The ranking of methods may therefore differ when applied to real detector data, which may contain rare or intermediate pulse shapes not represented in the synthetic dataset. We ran each configuration only once, so we could not estimate variations between runs. Furthermore, we tuned the clustering parameters separately for each voltage rather than using a common selection procedure. Thus, these results demonstrate the performance of the methods on the generated datasets but do not establish their performance on real experimental data.
+
+\section{Conclusion}
+
+Direct clustering of the standardised 23-feature data using HDBSCAN achieved an efficiency of at least 99.96\% and a purity of at least 98.67\% at all three Si bias voltages. It was the most consistent method tested, while the methods using dimensionality reduction either lost good pulses or merged different pulse classes, particularly at 100\,V.
+
+The main findings are: (i) direct HDBSCAN clustering is more robust across the three operating voltages than the tested embedding-based methods; (ii) direct HDBSCAN clearly outperforms direct DBSCAN at 50\,V, where DBSCAN has much lower purity, while at 0\,V and 100\,V both methods retain nearly all good pulses, but DBSCAN has slightly higher purity and marks more events as noise; and (iii) higher-dimensional UMAP with DBSCAN helps recover good pulses at 0\,V and 50\,V, but does not maintain good pulse separation at 100\,V.
+
+Future work will focus on testing direct HDBSCAN on real detector data using expert-verified labels, measuring variations across multiple runs with different random seeds, and comparing its performance with conventional $\chi^2$-based template selection.
+
+\section*{Acknowledgements}
+We thank Dr. Subhankar Mishra for his support with the timeline and discussions, and Dr. Bedangadas Mohanty and Dr. Varchaswi Kashyap for their guidance on the detector and data. The analysis used scikit-learn, umap-learn and hdbscan \cite{sklearn,umap,hdbscan}.
+
+\begin{thebibliography}{9}
+\footnotesize
+\raggedright
+\setlength{\itemsep}{2pt}
+
+\bibitem{base}
+M. Chaudhuri et al., "Development of a large-mass, low-threshold detector system with simultaneous measurements of athermal phonons and scintillation light," \textit{Nucl. Instrum. Methods Phys. Res. A}, vol. 1053, 168374 (2023).
+\href{https://arxiv.org/abs/2212.04342}{arXiv:2212.04342}.
+
+\bibitem{gatti}
+E. Gatti and P. F. Manfredi,
+\href{https://doi.org/10.1007/BF02822156}
+{"Processing the signals from solid state detectors in elementary particle physics,"}
+\textit{Riv. Nuovo Cimento},
+vol. 9, no. 1, pp. 1--146 (1986).
+
+\bibitem{tsne}
+L. van der Maaten and G. Hinton,
+\href{https://www.jmlr.org/papers/v9/vandermaaten08a.html}
+{"Viualizing data using t-SNE",}
+\textit{J. Mach. Learn. Res.},
+vol. 9, pp. 2579--2605 (2008).
+
+\bibitem{umap}
+L. McInnes, J. Healy and J. Melville, "UMAP: Uniform manifold approximation and projection for dimension reduction,"
+\href{https://arxiv.org/abs/1802.03426}
+{arXiv:1802.03426 (2018)}.
+
+\bibitem{dbscan}
+M. Ester, H. P. Kriegel, J. Sander and X. Xu,
+\href{https://cdn.aaai.org/KDD/1996/KDD96-037.pdf}
+{""A density-based algorithm for discovering clusters in large spatial databases with noise,"}
+in \textit{Proc. KDD}, pp. 226--231 (1996).
+
+\bibitem{hdbscan}
+R. J. G. B. Campello, D. Moulavi and J. Sander,
+\href{https://doi.org/10.1007/978-3-642-37456-2_14}
+{"Density-based clustering based on hierarchical density estimates,"}
+in \textit{Advances in Knowledge Discovery and Data Mining},
+Lecture Notes in Computer Science, vol. 7819, pp. 160--172 (2013).
+
+\bibitem{sklearn}
+F. Pedregosa et al.,
+\href{http://scikit-learn.org/stable/}
+{"Scikit-learn: Machine learning in Python,"}
+\textit{J. Mach. Learn. Res.},
+vol. 12, pp. 2825--2830 (2011).
+
+\end{thebibliography}
+\clearpage
+\onecolumn
+\appendix
+
+\section{First Attempt: Using the Real Manually Labelled Dataset}
+\label{app:manual}
+
+As an initial attempt, we manually labelled approximately 4000 pulses from the real dataset of about 17,000 events. We then applied t-SNE and UMAP (2D), followed by DBSCAN, to separate good pulses from the other pulse types. The resulting efficiencies and purities are summarised in \cref{tab:preresults}.
+
+\begin{table}[htbp]
+\centering
+\caption{Efficiency and purity obtained using the manually labelled real dataset. All values are in percent.}
+\label{tab:preresults}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & \textbf{0 V} & \textbf{50 V} & \textbf{100 V} \\
+\midrule
+t-SNE 2D + DBSCAN & 59.748 / 97.603 & - & 64.761 / 93.793 \\
+UMAP 2D + DBSCAN & 55.075 / 96.928 & - & 63.809 / 93.706 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The corresponding clustering results are shown in \cref{fig:manual_tsne} and~\cref{fig:manual_umap}.
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_tsne_dbscan_0V}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_tsne_dbscan_50V}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_tsne_dbscan_100V}
+\caption{100 V}
+\end{subfigure}
+\caption{t-SNE (2D) embedding followed by DBSCAN clustering of the manually labelled real dataset at the three Si bias voltages.}
+\label{fig:manual_tsne}
+\end{figure}
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_umap_dbscan_0V}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_umap_dbscan_50V}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{real_umap_dbscan_100V}
+\caption{100 V}
+\end{subfigure}
+\caption{UMAP (2D) embedding followed by DBSCAN clustering of the manually labelled real dataset at the three Si bias voltages.}
+\label{fig:manual_umap}
+\end{figure}
+
+However, the manually labelled dataset had important limitations. Some low-amplitude pulses that were actually good pulses had been labelled as noise, making the labels unreliable. Therefore, the calculated efficiency and purity could not be treated as reliable measures of clustering performance. Since the labels were also incomplete, we did not use this dataset for the final comparison. Instead, we generated synthetic labelled datasets using representative real pulses, as described in \cref{app:datagen}.
+
+\section{Synthetic Dataset Generation}
+\label{app:datagen}
+
+Synthetic labelled datasets were generated separately for each Si bias voltage using representative real events from the corresponding ROOT files. We used only events with complete Sapphire channel B and C waveforms. The reference events were selected beforehand such that both channels belonged to the same pulse class. Approximately 20 representative events per class were used where available. Each synthetic event was constructed by combining three or four randomly selected reference events from the same class. The same reference events, combination weights, time shifts and amplitude scaling were used for both channels to preserve their event-wise relationship.
+
+\begin{itemize}
+  \item \textbf{Waveform preparation:} Before combining the waveforms, we subtracted the baseline, estimated as the median of the first 500\,$\mu$s of each trace. The noise level $\sigma$ was estimated from the standard deviation of this pre-pulse region. For a reference waveform $i$ in channel $c$, the baseline-subtracted waveform is
+\begin{equation}
+u_{i,c}(t)=y_{i,c}(t)-b_{i,c},
+\end{equation}
+where $y_{i,c}(t)$ is the original waveform and $b_{i,c}$ is its baseline.
+
+\item \textbf{Pulse alignment and combination:} For good, saturated, pile-up and noise pulses, the reference waveforms were aligned using their leading edges. The alignment position was determined from the channel with the higher signal-to-noise ratio. For ringing pulses, the oscillating tails were aligned instead, by finding the time shift that maximised the average cosine similarity between the tails of both channels. No waveform wrapping was allowed; samples exposed by a time shift were filled with zero.
+
+For each synthetic event, a common random time shift of up to $\pm 20\,\mu$s was also applied to both channels. The resulting waveform in channel $c$ is
+\begin{equation}
+x_c(t)=b_c+s\sum_{i=1}^{k}w_i u_{i,c}(t-\Delta_i),
+\label{eq:syn_waveform}
+\end{equation}
+where $k$ is either 3 or 4, $w_i$ are the combination weights, $\Delta_i$ are the source-event shifts including the common random shift, $s$ is the amplitude scale, and $b_c$ is the reconstructed baseline. For all classes except noise, the weights sum to unity and the baseline is the corresponding weighted average of the reference baselines. For noise, the primary reference baseline is used because the signed weights do not necessarily sum to unity.
+
+\item \textbf{Class-specific generation:} Different weight distributions and amplitude variations were used to preserve the main characteristics of each pulse class:
+
+\begin{enumerate}
+    \item \textit{Good pulses:} Three or four good reference pulses were combined using positive weights drawn from a Dirichlet distribution with parameter $\alpha=3$. This produces a weighted average of ordinary pulse shapes. The amplitude was varied randomly between 0.85 and 1.15 times the combined amplitude.
+
+    \item \textit{Saturated pulses:} One saturated reference pulse was made dominant, with a randomly selected weight between 0.70 and 0.85. The remaining weight was distributed among the other reference pulses using a Dirichlet distribution with $\alpha=1$. The resulting waveform was clipped at the measured digitizer saturation level, estimated from the median peak amplitude of the saturated reference pulses in each channel. No additional amplitude scaling was applied.
+
+    \item \textit{Pile-up pulses:} Three or four pile-up reference pulses were combined using positive Dirichlet weights with $\alpha=3$. This retains the overlapping-pulse characteristics while varying the relative contribution of each reference waveform. The amplitude was varied between 0.85 and 1.15.
+
+    \item \textit{Noise pulses:} Noise reference waveforms were combined using normally distributed random weights, which were normalised to unit Euclidean norm:
+    \begin{equation}
+    w_i=\frac{z_i}{\sqrt{\sum_{j=1}^{k}z_j^2}},
+    \qquad z_i\sim\mathcal{N}(0,1).
+    \end{equation}
+    Unlike the other classes, these weights can be positive or negative. The amplitude was varied between 0.90 and 1.10, allowing different noise patterns to be produced.
+
+    \item \textit{Ringing pulses:} Phase-aligned ringing reference waveforms were combined using positive Dirichlet weights with $\alpha=5$. This gives relatively similar contributions from the selected waveforms and helps preserve the oscillating tails. The amplitude was varied between 0.85 and 1.15.
+\end{enumerate}
+
+\end{itemize}
+
+\begin{figure}[ht!]
+\centering
+
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{real_good}
+    \caption{Good}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{real_ringing}
+    \caption{Ringing}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{real_pile}
+    \caption{Pile-up}
+\end{subfigure}
+
+\vspace{0.3cm}
+
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{real_noise}
+    \caption{Noise}
+\end{subfigure}
+\hspace{0.05\textwidth}
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{real_sat}
+    \caption{Saturated}
+\end{subfigure}
+
+\caption{Examples of the five pulse classes in the real dataset.}
+\label{fig:real_pulses}
+\end{figure}
+
+\vspace{2.4cm}
+
+\begin{figure}[ht!]
+\centering
+
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{syn_good}
+    \caption{Good}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{syn_ringing}
+    \caption{Ringing}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{syn_pile}
+    \caption{Pile-up}
+\end{subfigure}
+
+\vspace{0.3cm}
+
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{syn_noise}
+    \caption{Noise}
+\end{subfigure}
+\hspace{0.05\textwidth}
+\begin{subfigure}[t]{0.31\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{syn_sat}
+    \caption{Saturated}
+\end{subfigure}
+
+\caption{Examples of the five pulse classes in the generated dataset.}
+\label{fig:syn_pulses}
+\end{figure}
+The target class proportions were 50\% good, 15\% saturated, 15\% pile-up, 10\% noise and 10\% ringing, corresponding to 5000, 1500, 1500, 1000 and 1000 events, respectively, for a nominal dataset of 10,000 events. However, when fewer than three reference events were available for a class (ringing pulses for 0V), the available reference events were copied unchanged instead of being augmented. For example, when only one ringing reference was available, only that original event was included, rather than generating 1000 ringing events. Consequently, the final dataset size could be smaller than 10,000.
+
+Finally, the generated B and C waveforms were saved as paired ROOT graphs, and a separate CSV file recorded the pulse label, source event IDs, combination weights, time shifts and amplitude scale for each generated event. 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
+\section{Full results}
+\label{app:fullres}
+\begin{table}[h]
+\centering\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{All 16 pipelines. $K$: number of clusters, N: noise points, E: efficiency (\%), P: purity (\%).}
+\begin{tabular}{l rrrr rrrr rrrr}
+\toprule
+ & \multicolumn{4}{c}{0\,V (9001 pulses)} & \multicolumn{4}{c}{50\,V (10000)} & \multicolumn{4}{c}{100\,V (10000)}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}\cmidrule(lr){10-13}
+Method & $K$ & N & E & P & $K$ & N & E & P & $K$ & N & E & P\\
+\midrule
+t-SNE 2D + DBSCAN & 13 & 221 & 35.4 & 97.7 & 18 & 259 & 91.7 & 99.8 & 21 & 312 & 44.7 & 98.2 \\
+t-SNE 2D + HDBSCAN & 7 & 358 & 34.6 & 98.5 & 19 & 439 & 99.9 & 99.8 & 22 & 426 & 44.7 & 99.2 \\
+UMAP 2D + DBSCAN & 13 & 362 & 35.4 & 97.4 & 17 & 394 & 78.2 & 99.7 & 15 & 218 & 50.0 & 97.1 \\
+UMAP 2D + HDBSCAN & 9 & 25 & 100.0 & 97.4 & 9 & 5 & 100.0 & 99.5 & 8 & 101 & 100.0 & 67.2 \\
+\midrule
+UMAP 4D + DBSCAN & 12 & 138 & 35.5 & 95.3 & 15 & 191 & 99.7 & 99.7 & 8 & 115 & 100.0 & 83.1 \\
+UMAP 4D + HDBSCAN & 7 & 14 & 100.0 & 97.4 & 9 & 4 & 100.0 & 99.5 & 9 & 227 & 100.0 & 67.2 \\
+UMAP 8D + DBSCAN & 7 & 128 & 100.0 & 97.8 & 17 & 43 & 99.8 & 99.6 & 3 & 50 & 100.0 & 67.0 \\
+UMAP 8D + HDBSCAN & 7 & 212 & 97.7 & 98.7 & 8 & 13 & 100.0 & 59.9 & 9 & 516 & 97.1 & 68.2 \\
+UMAP 12D + DBSCAN & 5 & 75 & 100.0 & 96.7 & 16 & 66 & 99.8 & 99.7 & 3 & 62 & 91.1 & 64.9 \\
+UMAP 12D + HDBSCAN & 6 & 289 & 99.3 & 98.0 & 5 & 0 & 100.0 & 53.3 & 3 & 358 & 97.6 & 54.5 \\
+UMAP 16D + DBSCAN & 6 & 129 & 100.0 & 97.8 & 16 & 37 & 99.9 & 99.7 & 2 & 44 & 100.0 & 63.7 \\
+UMAP 16D + HDBSCAN & 7 & 203 & 98.3 & 98.8 & 4 & 0 & 100.0 & 52.6 & 9 & 504 & 97.6 & 68.2 \\
+UMAP 20D + DBSCAN & 7 & 126 & 100.0 & 97.8 & 16 & 71 & 99.5 & 99.8 & 1 & 48 & 100.0 & 50.2 \\
+UMAP 20D + HDBSCAN & 7 & 197 & 97.7 & 98.7 & 4 & 0 & 100.0 & 52.6 & 14 & 1581 & 39.0 & 48.6 \\
+\midrule
+DBSCAN direct & 7 & 3167 & 100.0 & 99.5 & 5 & 1750 & 100.0 & 82.1 & 7 & 4663 & 100.0 & 100.0 \\
+HDBSCAN direct & 10 & 1258 & 100.0 & 98.7 & 13 & 1380 & 100.0 & 99.8 & 13 & 1325 & 100.0 & 98.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Some Clustering Plots}
+\subsubsection{t-SNE 2D}
+The DBSCAN and HDBSCAN clustering results for 2D t-SNE are shown in \cref{fig:syn_tsne_dbs} and~\cref{fig:syn_tsne_hdbs}.
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_dbs_0}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_dbs_50}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_dbs_100}
+\caption{100 V}
+\end{subfigure}
+\caption{t-SNE (2D) embedding followed by DBSCAN clustering of the generated dataset at the three Si bias voltages.}
+\label{fig:syn_tsne_dbs}
+\end{figure}
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_hdbs_0}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_hdbs_50}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_tsne_hdbs_100}
+\caption{100 V}
+\end{subfigure}
+\caption{t-SNE (2D) embedding followed by HDBSCAN clustering of the generated dataset at the three Si bias voltages.}
+\label{fig:syn_tsne_hdbs}
+\end{figure}
+
+\FloatBarrier
+
+\subsubsection{UMAP 2D}
+The DBSCAN and HDBSCAN clustering results for 2D UMAP are shown in \cref{fig:syn_umap_dbs} and~\cref{fig:syn_umap_hdbs}.
+
+\FloatBarrier
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_dbs_0}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_dbs_50}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_dbs_100}
+\caption{100 V}
+\end{subfigure}
+\caption{UMAP (2D) embedding followed by DBSCAN clustering of the generated dataset at the three Si bias voltages.}
+\label{fig:syn_umap_dbs}
+\end{figure}
+
+\begin{figure}[ht!]
+\centering
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_hdbs_0}
+\caption{0 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_hdbs_50}
+\caption{50 V}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{syn_umap_hdbs_100}
+\caption{100 V}
+\end{subfigure}
+\caption{UMAP (2D) embedding followed by HDBSCAN clustering of the generated dataset at the three Si bias voltages.}
+\label{fig:syn_umap_hdbs}
+\end{figure}
+
+
+\subsection{UMAP Dimensional Study}
+\begin{figure}[htb!]
+  \centering
+  \includegraphics[width=0.8\linewidth]{umap_dim_study}
+  \caption{plot for UMAP dimensional study}
+  \label{fig:umap_dim_study}
+\end{figure}
+
+We studied the effect of UMAP dimensionality by varying the embedding dimension from 2 to 20 while keeping the clustering methods unchanged. The results show that the effect of increasing dimensionality depends strongly on the Si bias voltage and the choice of clustering algorithm.
+
+\begin{itemize}
+  \item At 0\,V, DBSCAN performs poorly in 2D and 4D, with an efficiency of about 35\%. However, increasing the dimension to 8D raises the efficiency to nearly 100\%, while maintaining a purity of about 97-98\%. Further increases in dimensionality produce little improvement. HDBSCAN, on the other hand, already gives nearly 100\% efficiency in 2D and 4D, with a purity close to 97.4\%, and its performance remains relatively stable at higher dimensions.
+
+  \item At 50\,V, UMAP with DBSCAN improves significantly from 2D to 4D, increasing the efficiency from 78.2\% to 99.7\%, while maintaining a purity above 99.5\%. Its performance remains almost unchanged at higher dimensions. UMAP with HDBSCAN also performs well in 2D and 4D, but at dimensions of 8D and above, its purity drops to about 53-60\%, despite retaining nearly all good pulses. This indicates that increasing the embedding dimension does not necessarily improve the separation of pulse classes.
+
+  \item At 100\,V, increasing the UMAP dimension does not give a satisfactory separation. DBSCAN achieves high efficiency at 4D and above, but its purity decreases from 83.1\% at 4D to about 50\% at 20D. HDBSCAN also gives low purity across the tested dimensions, and its performance deteriorates further at 20D. Thus, unlike at 0\,V and 50\,V, increasing dimensionality does not recover good pulse separation at 100\,V.
+
+\end{itemize}
+
+Overall, higher-dimensional UMAP helps recover good pulses at 0\,V and 50\,V, particularly when combined with DBSCAN. However, at 100\,V, the different pulse classes remain poorly separated regardless of the embedding dimension. The results also show that the best embedding dimension depends on both the operating voltage and the clustering algorithm; no single dimension works best in all cases.
+\end{document}
