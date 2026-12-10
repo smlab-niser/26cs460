@@ -1,0 +1,466 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.6in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath,amssymb}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{primary}{RGB}{22, 58, 108}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primary,
+    citecolor=primary,
+    urlcolor=primary
+}
+
+\captionsetup{
+    font=footnotesize,
+    labelfont={bf,color=primary},
+    margin=2pt
+}
+
+\setlength{\parskip}{2.2pt plus 0.5pt minus 0.5pt}
+\setlength{\parindent}{0pt}
+\setlength{\columnsep}{15pt}
+
+% Compact section spacing so the main paper fits cleanly in exactly 2 pages
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-6pt \@plus -2pt \@minus -1pt}{2.5pt \@plus 1pt}{\normalfont\normalsize\bfseries\color{primary}}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-4.5pt \@plus -1pt \@minus -1pt}{1.5pt \@plus 0.5pt}{\normalfont\small\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-3.5pt \@plus -1pt \@minus -1pt}{1pt \@plus 0.5pt}{\normalfont\small\itshape\bfseries}}
+\makeatother
+
+\newcommand{\feat}[1]{\texttt{\footnotesize #1}}
+
+\title{\vspace{-22pt}\large\bfseries Multi-Feature Pulse-Shape Discrimination of Low-Energy Excess Events in Cryogenic Sapphire Detectors Using a Convolutional Variational Autoencoder\vspace{-6pt}}
+\author{\small Manish Kumar \\ \small CS460/660 -- Machine Learning}
+\date{\vspace{-6pt}\small \today\vspace{-10pt}}
+
+\begin{document}
+\maketitle
+\small
+
+\begin{abstract}
+\noindent\footnotesize Low-threshold cryogenic detectors searching for rare neutrino and dark matter interactions are limited near threshold by an unexplained Low-Energy Excess (LEE). Extending the MINER Collaboration's Convolutional Variational Autoencoder (CVAE) study---which rejected up to 53.24\% of LEE events using pulse rise time alone---we build a multi-feature waveform pipeline on 690 real and 10,000 Monte Carlo (MC) sapphire pulses. We extract $\sim$190 literature-guided physical features across five stages, train an unsupervised 1D CVAE solely on MC pulses to isolate high-loss LEE candidates, and identify four diverging observables: rise time, pulse asymmetry, rising-edge mean amplitude, and pre-pulse derivative burstiness. Combining them via Logistic Regression, Voting with Calculated Weights, and Voting with Trained Weights boosts held-out LEE rejection to 64.20\%--71.60\% (ROC-AUC up to 0.7909) while retaining 73.39\%--80.41\% of signal-like events.
+\end{abstract}
+
+\section{Introduction}
+Cryogenic calorimeters cooled to millikelvin temperatures detect tiny nuclear recoils (tens of eV to a few keV) from rare processes such as dark matter (DM) and coherent elastic neutrino--nucleus scattering (CE$\nu$NS). Near their sub-keV thresholds, however, experiments observe a steeply rising background called the \emph{Low-Energy Excess} (LEE)~\cite{excess2022,baxter2025}. In the MINER 72\,g sapphire ($\mathrm{Al}_2\mathrm{O}_3$) detector, a strong LEE appears at 200--400\,eV, decays after cooling, and reappears after each warm-up cycle~\cite{miner2025,basepaper}. Because reactor-ON and reactor-OFF data are taken at different times relative to warm-ups, LEE does not cancel in ON--OFF subtraction.
+
+The recorded single-scatter spectrum decomposes into three parts:
+\begin{equation}
+    D(E) = S_{\mathrm{signal}}(E) + B_{\mathrm{noise}}(E) + B_{\mathrm{LEE}}(E),
+\end{equation}
+where $B_{\mathrm{noise}}$ is random baseline noise, while $B_{\mathrm{LEE}}$ is assumed to stem from physical detector processes. A physical cause should imprint subtle pulse-shape differences relative to ideal particle recoils. In this work, we extract a broad set of literature-inspired waveform features, use an MC-trained unsupervised CVAE to identify which features diverge for LEE events, and combine them into interpretable classifiers that outperform single-feature rise-time cuts.
+
+\section{Related Work}
+LEE has been reported across EDELWEISS~\cite{edelweiss2019}, CRESST~\cite{cresst2019}, SuperCDMS~\cite{supercdms2022}, NUCLEUS~\cite{nucleus2026}, and TESSERACT~\cite{tesseract2025}. Proposed physical origins include stress relaxation in detector holdings~\cite{anthony2024}, aluminum-fin relaxation~\cite{romani2024}, spontaneous annealing of crystal defects~\cite{nordlund2025}, and thermally induced microfractures~\cite{astrom2006}.
+
+Our work extends Mondal \textit{et al.} (MINER Collaboration)~\cite{basepaper}, who trained an unsupervised 1D CVAE solely on 10,000 MC pulses to avoid bias from unknown LEE shapes. High-loss real events exhibited a slow pre-pulse component that lengthened 10\%--90\% rise time up to $3\times$; applying a Wavelet-filtered rise-time cut achieved \textbf{53.24\% LEE rejection} (ROC-AUC $= 0.693$, signal retention $= 85.56\%$). \textbf{Open Gap:} While the base paper proved that a CVAE reveals LEE shape anomalies, its final selection relied on rise time alone. We retain the same CVAE architecture and explore additional literature-inspired waveform observables to improve background rejection.
+
+\section{Method}
+Our pipeline proceeds in five stages (full derivations and plots in Appendices~\ref{app:fe}--\ref{app:models}):
+
+\textbf{1. Literature-Guided Feature Extraction (Appendix~\ref{app:fe}):} From each 1,023-sample raw waveform (690 Real + 10,000 MC; 100\% extraction success, 0 failures), we compute $\sim$190 scalar observables across five stages: (i) an 8-parameter split-Gaussian plus cubic-baseline fit with outward amplitude crossings (rise/fall times, widths, asymmetry, area quantiles); (ii) four-region segmentation (pre-pulse, rising, falling, post-pulse) statistics; (iii) complete-model residual moments $r(t) = y(t) - \hat{y}(t)$; (iv) 5-sample smoothed 3-step derivative burstiness counts exceeding $0.9\max|D_{\mathrm{fit}}|$; and (v) temporal autocorrelation decay lags.
+
+\textbf{2. Unsupervised CVAE (Appendix~\ref{app:cvae}):} We adopt the base paper's 1D CVAE (6.31M parameters). Convolutional and max-pooling encoder layers extract local pulse patterns and compress the waveform into a probabilistic \textbf{latent space} parameterized by mean $\boldsymbol{\mu}$ and log-variance $\log\boldsymbol{\sigma}^2$ ($\mathbf{z} = \boldsymbol{\mu} + \boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$ during training; $\mathbf{z}=\boldsymbol{\mu}$ at scoring). Upsampling convolutional decoder layers reconstruct the pulse. Training solely on MC pulses with masked MSE plus $\beta D_{\mathrm{KL}}$ ($\beta=0.05$) turns per-event reconstruction MSE ($L_{\mathrm{reco}}$) into an anomaly score.
+
+\textbf{3. Loss Overlap and LEE Labeling (Appendix~\ref{app:cvae}):} Comparing unseen MC test ($n=1{,}000$) and Real ($n=690$) reconstruction-loss densities (Figure~\ref{fig:main_overlap}) confirms two key regimes around $L_{\mathrm{reco}} = 0.0096$: a \textbf{common overlap region} ($\le 0.0096$, containing 366 Real events or 53.04\% consistent with ideal MC signals, validating that the CVAE does not merely flag a simulation offset) and a \textbf{heavy high-loss Real tail} ($> 0.0096$, containing 324 Real events or 46.96\% labeled as \textbf{LEE candidates}, absent in MC because MC contains no LEE events).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cvae_cell31_img03.png}
+    \caption{CVAE reconstruction-loss density for MC test ($n=1{,}000$) vs. Real ($n=690$), showing the signal-like overlap ($\le 0.0096$, 53.04\%) and high-loss LEE-candidate tail ($>0.0096$, 46.96\%).}
+    \label{fig:main_overlap}
+\end{figure}
+
+\textbf{4. Diverging Features and Individual Thresholds (Appendix~\ref{app:features}):} Binning $L_{\mathrm{reco}}$ into 10 intervals reveals four features where Real diverges sharply from MC above $0.0096$: \feat{rise\_time\_10\_90} (HIGH $\to$ LEE; slow quasi-diffusive defect/microfracture rise), \feat{asymmetry\_10} (LOW $\to$ LEE; broadened rising front), \feat{rising\_mean} (LOW $\to$ LEE; stretched low-amplitude rising ramp), and \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count} (HIGH $\to$ LEE; pre-pulse phonon bursts from stress/defect relaxation). Individually, pre-pulse burstiness alone reaches \textbf{0.8015 ROC-AUC} and \textbf{56.79\% LEE rejection}, outperforming split-Gaussian rise time (0.7632 AUC, 51.85\% rejection).
+
+\textbf{5. Multi-Feature Classification Models (Appendix~\ref{app:models}):} On all 1,690 events (1,366 signal-like = 1,000 MC + 366 low-loss Real; 324 LEE candidates), we build three models combining all four features:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Model~1 (Logistic Regression):} $L_2$-regularized Logistic Regression on standardized continuous features (balanced class weights; cutoff $p^*=0.600$).
+    \item \textbf{Model~2 (Voting with Calculated Weights):} Training-only binary feature cuts $d_j \in \{0,1\}$ weighted analytically by log-odds likelihood ratios $w_j^{\mathrm{LR}} = \ln\frac{\mathrm{TPR}_j(1-\mathrm{FPR}_j)}{\mathrm{FPR}_j(1-\mathrm{TPR}_j)}$ (score cut $S^*=1.771$).
+    \item \textbf{Model~3 (Voting with Trained Weights):} Logistic Regression trained jointly on the four binary cuts $d_j$ with validation-tuned cutoff ($p^*=0.565$).
+\end{itemize}
+
+\section{Dataset and Experimental Setup}
+We analyze primary 4\,mm$^2$ sapphire single-scatter traces (\feat{sum\_4mm2}, 200--400\,eV, length 1,023): 690 Real and 10,000 MC events (100 energy bins). MC is split 80/10/10 (8,000 train / 1,000 val / 1,000 test) stratified on energy; Real data is never used for training, scaling, or checkpoint selection. Traces are padded to 1,024 using the last-100-sample median with a validity mask and globally scaled by $S_{\mathrm{wave}} = 7.0412\times 10^6$ (learned from MC-train only). The PyTorch CVAE trains with Adam ($\mathrm{lr}=10^{-4}$, batch 64, $\beta=0.05$, early stopping on MC-val). For classification, Models~1--2 use a stratified 75/25 train/test split (1,267/423) and Model~3 uses 60/20/20 (1,014/338/338). Models are evaluated by ROC-AUC, LEE Rejection, Signal Retention, Balanced Accuracy, Precision, and LEE $F_1$ against the base paper's Wavelet rise-time baseline (53.24\% LEE rejection, AUC 0.693).
+
+\section{Results}
+Table~\ref{tab:main_results} compares our three multi-feature models directly against the base paper (full ROC curves, confusion matrices, and learned weights are provided in Appendix~\ref{app:models}). All three models substantially outperform the base paper in both LEE rejection (+11.0 to +18.4 percentage points) and ROC-AUC (0.762--0.791 vs. 0.693). \textbf{Model~1} achieves the highest ROC-AUC (\textbf{0.7909}), highest signal retention among multi-feature models (\textbf{80.41\%}), and highest LEE $F_1$ (\textbf{0.5200}). \textbf{Model~2} achieves the strongest background suppression at \textbf{71.60\% LEE rejection} (highest Balanced Accuracy, 0.7250) with 73.39\% signal retention. \textbf{Model~3} provides a balanced middle ground (\textbf{66.15\% LEE rejection}, \textbf{77.29\% signal retention}, AUC 0.7788) with strictly positive learned weights on all four binary cuts.
+
+\begin{table}[H]
+    \centering
+    \caption{Held-out test comparison of Models~1--3 against the base paper's Wavelet rise-time baseline~\cite{basepaper}.}
+    \label{tab:main_results}
+    {\scriptsize
+    \begin{tabularx}{\linewidth}{X c c c c c}
+        \toprule
+        \textbf{Model} & \textbf{AUC} & \textbf{LEE Rej.} & \textbf{Sig. Ret.} & \textbf{Bal. Acc.} & \textbf{$F_1$} \\
+        \midrule
+        Base Paper~\cite{basepaper} & 0.693 & 53.24\% & \textbf{85.56\%} & 0.694 & --- \\
+        \midrule
+        \textbf{Model 1:} Log. Reg. & \textbf{0.791} & 64.20\% & 80.41\% & 0.723 & \textbf{0.520} \\
+        \textbf{Model 2:} Calc. Voting & 0.762 & \textbf{71.60\%} & 73.39\% & \textbf{0.725} & 0.504 \\
+        \textbf{Model 3:} Train. Voting & 0.779 & 66.15\% & 77.29\% & 0.717 & 0.506 \\
+        \bottomrule
+    \end{tabularx}}
+\end{table}
+
+\section{Analysis and Limitations}
+The strong standalone and weighted-voting performance of \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count} provides direct waveform evidence for pre-pulse phonon bursts predicted by stress-relaxation and microfracture models~\cite{anthony2024,tesseract2025}. Practically, Model~1 is preferred when preserving scarce CE$\nu$NS signals matters most, Model~2 maximizes LEE suppression via simple analytical cuts, and Model~3 corrects for inter-feature correlation while keeping binary cuts interpretable.
+
+\textbf{Limitations:} (1) \emph{Four-channel data not analyzed:} we used only the summed channel (\feat{sum\_4mm2}), leaving four-channel timing and energy-sharing localization unexplored; (2) \emph{CVAE proxy labels:} real events lack ground-truth labels, so metrics reflect consistency with the CVAE cut ($L_{\mathrm{reco}} > 0.0096$) rather than confirmed physical origin; (3) \emph{Residual excess:} 28.4\% of high-loss LEE candidates still pass even under Model~2, consistent with fast near-sensor/surface events mimicking ballistic recoils; and (4) \emph{Class imbalance:} moderate LEE precision (0.39--0.44) requires efficiency correction in spectrum analyses.
+
+\section{Conclusion}
+Extending the MINER CVAE framework with literature-guided feature extraction uncovers four complementary observables (\feat{rise\_time\_10\_90}, \feat{asymmetry\_10}, \feat{rising\_mean}, and \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count}) that lift held-out LEE rejection from 53.24\% to \textbf{64.20\%--71.60\%} (ROC-AUC up to 0.7909). Future work should incorporate four-channel readout localization, nonlinear neural combinations, and HFIR CE$\nu$NS sensitivity projections.
+
+\section*{Acknowledgements}
+We thank the MINER Collaboration~\cite{basepaper} and CS460/660 instructors. Pipelines were built using Python, PyTorch, NumPy, SciPy, scikit-learn, and Matplotlib.
+
+{\scriptsize
+\begin{thebibliography}{9}\setlength{\itemsep}{0.5pt}\setlength{\parskip}{0pt}
+\bibitem{basepaper} D.~Mondal \textit{et al.} (MINER), ``Exploring Low Energy Excess in MINER with sapphire detectors using CVAE,'' \textit{arXiv:2605.31190v1}, 2026.
+\bibitem{miner2025} D.~Mondal \textit{et al.} (MINER), ``CE$\nu$NS search with cryogenic sapphire detectors at MINER,'' \textit{arXiv:2510.15999}, 2025.
+\bibitem{edelweiss2019} EDELWEISS Coll., \textit{Phys. Rev. D} \textbf{99}, 082003, 2019.
+\bibitem{cresst2019} CRESST Coll., \textit{Phys. Rev. D} \textbf{100}, 102002, 2019.
+\bibitem{supercdms2022} SuperCDMS Coll., \textit{Phys. Rev. D} \textbf{105}, 112006, 2022.
+\bibitem{nucleus2026} H.~Abele \textit{et al.} (NUCLEUS), \textit{arXiv:2603.07687}, 2026.
+\bibitem{tesseract2025} TESSERACT Coll., \textit{Appl. Phys. Lett.} \textbf{127}, 263502, 2025.
+\bibitem{excess2022} P.~Adari \textit{et al.}, \textit{SciPost Phys. Proc.} \textbf{9}, 001, 2022.
+\bibitem{baxter2025} D.~Baxter \textit{et al.}, \textit{Ann. Rev. Nucl. Part. Sci.} \textbf{75}, 301, 2025.
+\bibitem{anthony2024} R.~Anthony-Petersen \textit{et al.}, \textit{Nat. Commun.} \textbf{15}, 2024.
+\bibitem{romani2024} R.~K.~Romani, \textit{J. Appl. Phys.} \textbf{136}, 124502, 2024.
+\bibitem{nordlund2025} K.~Nordlund \textit{et al.}, \textit{Phys. Rev. Mater.} \textbf{9}, 113603, 2025.
+\bibitem{astrom2006} J.~{\AA}str{\"o}m \textit{et al.}, \textit{Phys. Lett. A} \textbf{356}, 262, 2006.
+\end{thebibliography}}
+
+% =========================================================================
+% APPENDICES (FULL WIDTH, STARTING CLEANLY ON PAGE 3)
+% =========================================================================
+\clearpage
+\onecolumn
+\appendix
+\normalsize
+\setlength{\parskip}{5pt plus 1pt minus 1pt}
+
+\begin{center}
+    {\LARGE\bfseries\color{primary} Appendix}\\[3pt]
+    {\small Supplementary Derivations, Architecture Specifications, Diagnostic Plots, and Model Tables}
+\end{center}
+\vspace{2pt}
+\noindent\rule{\linewidth}{0.6pt}
+\vspace{8pt}
+
+\section{Detailed Five-Stage Waveform Feature Extraction}
+\label{app:fe}
+
+Every waveform ($L = 1{,}023$ samples) in the 690 Real and 10,000 MC datasets was processed through five automated stages (\feat{feature\_extraction\_v\_star.ipynb}) with 100\% success (10,690/10,690 events, 0 failures), yielding $\sim$190 scalar observables.
+
+\subsection{Stage 1: Eight-Parameter Split-Gaussian Fit and Pulse Characteristics}
+Each raw trace $y(t)$ ($t=0,\dots,1022$) is fitted via constrained nonlinear least squares to an eight-parameter complete pulse model combining an asymmetric split-Gaussian with a cubic baseline:
+\begin{equation}
+    \hat{y}(t) = G_{\mathrm{split}}(t) + b_0 + b_1(t - \mu) + c_2 x^2 + c_3 x^3, \qquad x = \frac{t - \mu}{L},
+\end{equation}
+\begin{equation}
+    G_{\mathrm{split}}(t) =
+    \begin{cases}
+        A \exp\!\left(-\dfrac{(t - \mu)^2}{2\sigma_L^2}\right), & t \le \mu, \\[8pt]
+        A \exp\!\left(-\dfrac{(t - \mu)^2}{2\sigma_R^2}\right), & t > \mu,
+    \end{cases}
+\end{equation}
+where $A > 0$ is peak amplitude, $\mu$ is peak index, $\sigma_L$ and $\sigma_R$ are independent rising and falling widths, and $(b_0, b_1, c_2, c_3)$ model baseline offset, slope, and curvature (with a soft endpoint constraint keeping $G_{\mathrm{split}} < 0.01 A$ at trace boundaries). Figure~\ref{fig:app_fit} shows representative fits. Stepping \emph{outward} from the peak index on $G_{\mathrm{split}}(t)$ locates linearly interpolated crossings $t^{\mathrm{L}}_f$ and $t^{\mathrm{R}}_f$ at $f \in \{0.90, 0.70, 0.50, 0.30, 0.10, 0.05\}$ (Figure~\ref{fig:app_chars}), giving rise/fall times, widths, and asymmetry:
+\begin{equation}
+    \mathrm{rise\_time}_{10\text{--}90} = t^{\mathrm{L}}_{0.90} - t^{\mathrm{L}}_{0.10}, \qquad
+    \mathrm{width}_{f} = t^{\mathrm{R}}_{f} - t^{\mathrm{L}}_{f}, \qquad
+    \mathrm{asymmetry}_{f} = \frac{(t^{\mathrm{R}}_{f} - \mu) - (\mu - t^{\mathrm{L}}_{f})}{t^{\mathrm{R}}_{f} - t^{\mathrm{L}}_{f}}.
+\end{equation}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{figures/fe_cell7_img01.png}
+    \caption{Stage~1 eight-parameter split-Gaussian plus cubic-baseline fits on representative Real (left) and MC (right) waveforms.}
+    \label{fig:app_fit}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell11_img02.png}
+        \caption{Real waveform pulse landmarks}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell11_img03.png}
+        \caption{MC waveform pulse landmarks}
+    \end{subfigure}
+    \caption{Stage~1 extracted pulse landmarks (peak, split-Gaussian pulse, cubic baseline, and outward crossings 5\%--90\%).}
+    \label{fig:app_chars}
+\end{figure}
+
+\subsection{Stage 2: Four-Region Waveform Segmentation}
+Using Stage~1 landmarks ($t^{\mathrm{L}}_{0.05}$, $\mu$, $t^{\mathrm{R}}_{0.05}$), each waveform is divided into \textbf{Pre-pulse}, \textbf{Rising}, \textbf{Falling}, and \textbf{Post-pulse} regions (Figure~\ref{fig:app_regions}), extracting regional mean (including \feat{rising\_mean}), standard deviation, RMS, extrema, skewness, kurtosis, signed area, and absolute area (48 scalar features).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell14_img04.png}
+        \caption{Real Event 234}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell14_img05.png}
+        \caption{MC Event 22}
+    \end{subfigure}
+    \caption{Stage~2 four-region segmentation defined by 5\% rising crossing, peak, and 5\% falling crossing.}
+    \label{fig:app_regions}
+\end{figure}
+
+\subsection{Stage 3: Complete-Model Residual Analysis}
+Subtracting the full 8-parameter fit gives the residual trace $r(t) = y(t) - \hat{y}(t)$ (Figure~\ref{fig:app_resid}), from which 65 global and regional statistical moments are computed to isolate subtle secondary fluctuations.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell17_img06.png}
+        \caption{Real Event 62 residual}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell17_img07.png}
+        \caption{MC event residual}
+    \end{subfigure}
+    \caption{Stage~3 residual analysis showing original waveform + complete 8-parameter fit (top) and residual trace (bottom).}
+    \label{fig:app_resid}
+\end{figure}
+
+\subsection{Stage 4: Derivative and Burstiness Analysis}
+Each trace is smoothed with a 5-sample symmetric moving average ($N=2$, Figure~\ref{fig:app_smooth}) before computing a 3-sample forward-difference derivative $D(t) = (\tilde{y}(t+3)-\tilde{y}(t))/(3\Delta t)$ and fitted-model derivative $D_{\mathrm{fit}}(t)$. Samples exceeding $\tau_{\mathrm{burst}} = 0.9\max_t |D_{\mathrm{fit}}(t)|$ are counted per region (26 features, including \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count}; Figure~\ref{fig:app_burst}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.84\linewidth]{figures/fe_cell20_img08.png}
+    \caption{Stage~4 five-sample moving-average smoothing ($N=2$) on representative Real (top) and MC (bottom) traces.}
+    \label{fig:app_smooth}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell21_img09.png}
+        \caption{Real Event 439 burstiness}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell21_img10.png}
+        \caption{MC Event 40 burstiness}
+    \end{subfigure}
+    \caption{Stage~4 regional derivative burstiness detection ($|D(t)| > 0.9\max|D_{\mathrm{fit}}|$).}
+    \label{fig:app_burst}
+\end{figure}
+
+\subsection{Stage 5: Temporal Autocorrelation Analysis}
+Normalized autocorrelation functions (ACF) are computed on baseline-subtracted original, smoothed, and pre/post baseline segments to extract half-correlation ($\le 0.5$) and $1/e$ decay lags (15 scalar features; Figure~\ref{fig:app_acf}).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell24_img11.png}
+        \caption{Real Event 250 autocorrelation}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/fe_cell24_img12.png}
+        \caption{MC Event 74 autocorrelation}
+    \end{subfigure}
+    \caption{Stage~5 autocorrelation decay analysis on original, smoothed, and baseline segments.}
+    \label{fig:app_acf}
+\end{figure}
+
+\section{CVAE Architecture, Training Objective, and Convergence}
+\label{app:cvae}
+
+Table~\ref{tab:app_cvae} details the exact layer specifications of \feat{PaperWaveformCVAE} (6,309,697 trainable parameters). Training minimizes the masked reconstruction MSE plus KL divergence regularization:
+\begin{equation}
+    L_{\mathrm{reco}} = \frac{\sum_{i=1}^{1024} m_i(\hat{x}_i - x_i)^2}{\sum_{i=1}^{1024} m_i}, \qquad
+    D_{\mathrm{KL}} = -\frac{1}{2q}\sum_{j=1}^{q}\left(1 + \log\sigma_j^2 - \mu_j^2 - \sigma_j^2\right), \qquad
+    L_{\mathrm{total}} = L_{\mathrm{reco}} + \beta D_{\mathrm{KL}},
+\end{equation}
+with $\beta = 0.05$ and $q = 256$. Figure~\ref{fig:app_cvae_curves} confirms stable convergence across MC training and validation sets (median $L_{\mathrm{reco}}$: MC-train $8.658\times 10^{-3}$, MC-val $8.646\times 10^{-3}$, MC-test $8.674\times 10^{-3}$, Real $9.523\times 10^{-3}$).
+
+\begin{table}[H]
+    \centering
+    \caption{Exact layer architecture of the 1D CVAE (\feat{PaperWaveformCVAE}, 6,309,697 parameters).}
+    \label{tab:app_cvae}
+    \begin{tabularx}{0.92\linewidth}{l X c}
+        \toprule
+        \textbf{Component} & \textbf{Layer / Operation} & \textbf{Output Shape} \\
+        \midrule
+        Encoder & Input scaled waveform & $(1, 1024)$ \\
+                & Conv1D(32, $k=3$, replicate pad) + LeakyReLU(0.05) + MaxPool1D(2) & $(32, 512)$ \\
+                & Conv1D(32, $k=3$, replicate pad) + LeakyReLU(0.05) + MaxPool1D(2) & $(32, 256)$ \\
+                & Flatten & $(8192)$ \\
+        \midrule
+        Latent  & Dense ($\boldsymbol{\mu}$), Dense ($\log\boldsymbol{\sigma}^2$ clamped to $[-20, 20]$) & $(256), (256)$ \\
+                & Reparameterization Sampling ($\mathbf{z} = \boldsymbol{\mu} + \boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$) & $(256)$ \\
+        \midrule
+        Decoder & Dense + LeakyReLU(0.05) + Reshape & $(32, 256)$ \\
+                & Conv1D(32, $k=3$) + LeakyReLU(0.05) + Upsample(2) & $(32, 512)$ \\
+                & Conv1D(32, $k=3$) + LeakyReLU(0.05) + Upsample(2) & $(32, 1024)$ \\
+                & Output Conv1D(1, $k=3$) + $\tanh$ & $(1, 1024)$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.90\linewidth]{figures/cvae_cell22_img01.png}
+    \caption{CVAE training and MC-validation learning curves for total loss (left) and masked reconstruction MSE (right).}
+    \label{fig:app_cvae_curves}
+\end{figure}
+
+\section{Individual Feature Divergence and Threshold Optimization}
+\label{app:features}
+
+Figures~\ref{fig:app_rt}--\ref{fig:app_burst_f} present the full four-panel diagnostic plots (10-bin loss trend, scatter plot, ROC curve, and $F_1$ threshold scan) for the four selected diverging features, and Table~\ref{tab:app_indiv} reports their optimal standalone thresholds on 1,000 unseen MC test events versus 324 high-loss Real LEE candidates ($L_{\mathrm{reco}} > 0.0096$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cvae_cell34_img04.png}
+    \caption{Four-panel diagnostic plot for \feat{rise\_time\_10\_90} (ROC-AUC $= 0.763$, optimal threshold $= 24.68$ samples).}
+    \label{fig:app_rt}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cvae_cell34_img05.png}
+    \caption{Four-panel diagnostic plot for \feat{asymmetry\_10} (ROC-AUC $= 0.743$, optimal threshold $= 0.0713$).}
+    \label{fig:app_asym}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cvae_cell34_img06.png}
+    \caption{Four-panel diagnostic plot for \feat{rising\_mean} (ROC-AUC $= 0.765$, optimal threshold $= 6.74\times 10^{-9}$).}
+    \label{fig:app_rmean}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/cvae_cell34_img07.png}
+    \caption{Four-panel diagnostic plot for \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count} (ROC-AUC $= 0.801$, 56.79\% LEE rejection).}
+    \label{fig:app_burst_f}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Individual feature threshold optimization on 1,000 MC test events vs. 324 high-loss Real LEE candidates ($L_{\mathrm{reco}} > 0.0096$). Signal-class Precision, TPR, and $F_1$ follow the base paper's convention~\cite{basepaper}.}
+    \label{tab:app_indiv}
+    \begin{tabularx}{\linewidth}{X c c c c c c c}
+        \toprule
+        \textbf{Feature} & \textbf{Dir.} & \textbf{Threshold} & \textbf{ROC-AUC} & \textbf{Max $F_1$} & \textbf{Prec.} & \textbf{Sig. TPR (\%)} & \textbf{LEE Rej. (\%)} \\
+        \midrule
+        \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count} & HIGH & $92.22$ & \textbf{0.8015} & \textbf{0.8943} & 0.8682 & 92.20 & \textbf{56.79} \\
+        \feat{rise\_time\_10\_90} & HIGH & $24.68$ & 0.7632 & 0.8922 & 0.8565 & 93.10 & 51.85 \\
+        \feat{rising\_mean} & LOW & $6.74\times 10^{-9}$ & 0.7649 & 0.8644 & 0.7683 & 98.80 & 8.02 \\
+        \feat{asymmetry\_10} & LOW & $0.0713$ & 0.7435 & 0.8794 & 0.8021 & 97.30 & 25.93 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Multi-Feature Classification Models: Weights and Diagnostic Plots}
+\label{app:models}
+
+Table~\ref{tab:app_weights} reports the learned standardized weights for Model~1 (Logistic Regression; intercept $-0.4323$, cutoff $p^* = 0.600$), the training-set binary thresholds and analytical likelihood-ratio weights for Model~2 (Voting with Calculated Weights; cutoff $S^* = 1.7705$), and the binary thresholds and jointly learned weights for Model~3 (Voting with Trained Weights; intercept $-1.4684$, validation cutoff $p^* = 0.5649$). Figures~\ref{fig:app_m1}--\ref{fig:app_m3} display the held-out test ROC curves, probability distributions, and confusion matrices for all three models.
+
+\begin{table}[H]
+    \centering
+    \caption{Learned standardized weights (Model~1) and binary thresholds / voting weights (Models~2 and~3).}
+    \label{tab:app_weights}
+    \begin{tabularx}{\linewidth}{X c c c c c c}
+        \toprule
+        \textbf{Feature} & \textbf{Model 1 ($w_j$)} & \textbf{Dir.} & \textbf{Cut (M2)} & \textbf{Model 2 ($w_j^{\mathrm{LR}}$)} & \textbf{Cut (M3)} & \textbf{Model 3 ($w_j^{\mathrm{tr}}$)} \\
+        \midrule
+        \feat{rise\_time\_10\_90} & $-0.7201$ & HIGH & 19.48 & 1.7471 & 21.56 & $+0.3362$ \\
+        \feat{asymmetry\_10} & $-0.9699$ & LOW & 0.5939 & 1.6260 & 0.5939 & $+1.0520$ \\
+        \feat{rising\_mean} & $-0.9496$ & LOW & 0.0000 & 1.4174 & 0.0000 & $+1.2935$ \\
+        \feat{pre\_\allowbreak pulse\_\allowbreak above\_\allowbreak threshold\_\allowbreak count} & $+0.5410$ & HIGH & 67.30 & 1.7940 & 62.31 & $+0.5577$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell37_img08.png}
+        \caption{ROC curve (AUC = 0.791)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell37_img09.png}
+        \caption{Predicted LEE probability distribution}
+    \end{subfigure}
+    \caption{Held-out test results for Model~1 (Logistic Regression; 275 TN, 67 FP, 29 FN, 52 TP at $p^* = 0.600$).}
+    \label{fig:app_m1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell39_img10.png}
+        \caption{ROC curve (AUC = 0.762)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell39_img11.png}
+        \caption{Held-out test confusion matrix}
+    \end{subfigure}
+    \caption{Held-out test results for Model~2 (Voting with Calculated Weights; 251 TN, 91 FP, 23 FN, 58 TP at $S^* = 1.771$).}
+    \label{fig:app_m2}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell41_img12.png}
+        \caption{ROC curve (AUC = 0.779)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/cvae_cell41_img13.png}
+        \caption{Held-out test confusion matrix}
+    \end{subfigure}
+    \caption{Held-out test results for Model~3 (Voting with Trained Weights; 211 TN, 62 FP, 22 FN, 43 TP at $p^* = 0.565$).}
+    \label{fig:app_m3}
+\end{figure}
+
+\end{document}
