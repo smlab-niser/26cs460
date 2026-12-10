@@ -1,0 +1,239 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\setbeamertemplate{navigation symbols}{}
+\usetheme{CambridgeUS}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{pifont}
+\newcommand{\done}{\item[\textcolor{green!50!black}{\ding{51}}]}
+\newcommand{\todo}{\item[\textcolor{red!70!black}{\ding{55}}]}
+
+\graphicspath{
+  {figures/}
+}
+
+\title{Pulse Discrimination in Low-Threshold Detector}
+\author{Aditya Pravin Kamble}
+\date{2 November 2026}
+
+\begin{document}
+
+\begin{frame}{Introduction}
+  \begin{columns}[T, onlytextwidth]
+   \begin{column}{0.45\textwidth}
+     \footnotesize{
+     \textbf{Experiment and Dataset}
+\begin{itemize}
+    \item Low-threshold detector study using a sapphire sensor.
+    \item Sapphire channels B and C are used for pulse discrimination.
+    \item Each event is represented by 23 features:
+    11 features per channel and one relative-timing feature.
+    \item Available datasets at 0 V, 50 V and 100 V.
+    \item Five pulse categories:
+      \begin{itemize}
+        \scriptsize{\item Good pulses
+        \item Saturated pulses
+        \item Pile-up pulses
+        \item Noise
+      \item Ringing}
+    \end{itemize}
+\end{itemize}
+}
+   \end{column}
+
+   \begin{column}{0.55\textwidth}
+     \begin{figure}[htb!]
+       \centering
+       \includegraphics[width=\linewidth]{tsne_paper.pdf}
+       \caption{t-SNE and DBSCAN response plots}
+       \label{fig:tsnedbscan}
+     \end{figure}
+     \fbox{%
+        \parbox{0.95\linewidth}{%
+            \scriptsize
+            \textbf{Development of a large-mass, low-threshold detector system with simultaneous measurements of athermal phonons and scintillation light}
+
+          \vspace{0.1cm}
+
+          \textit{M. Chaudhari et.al}
+        }%
+    }
+  \end{column}
+ \end{columns}
+\end{frame}
+
+\begin{frame}{Problem Statement and Timeline}
+\scriptsize
+    \textbf{Evaluating Clustering Strategies for Pulse Discrimination}
+
+  \begin{enumerate}
+    \item Does clustering directly in the original feature space perform differently?
+    \item Does HDBSCAN handle clusters of varying density better?
+    \item Does UMAP(2D) + HDBSCAN improve clustering?
+    \item Does a 5-10 D UMAP representation retain useful structure lost in 2D?
+\end{enumerate}
+\vspace{0.4cm}
+\textbf{Timeline}
+
+\begin{itemize}
+        \item \textbf{-Oct18: }identify and extract the 23 features from the raw data (about 4000 events for each voltage)
+        \item \textbf{-Oct18: }select representative real pulses:\\
+          (in the paper, 9 each for good, saturated, and pile-up; 3 each for noise and ringing).
+        \item \textbf{-Oct26: }Apply t-SNE (2D) and DBSCAN as the baseline method.
+        \item \textbf{-Nov2: }Apply DBSCAN directly to the standardized 23-feature data, without dimensionality reduction
+        \item \textbf{-Nov9: }Apply HDBSCAN directly to the standardized 23-feature data.
+        \item \textbf{-Nov16: }UMAP (2D)+  HDBSCAN.
+        \item \textbf{-Nov23: }UMAP (kD) + HDBSCAN
+        \item Compare the clustering results and summarize the differences between the methods.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Updates}
+  \small
+  \begin{enumerate}
+    \item \textbf{Prepulse Preparation and Feature Extraction}
+      \begin{itemize}
+        \item baseline (median of first $500 \mu s$) subtracted
+        \item checks (for finite values, missing values) and flagged
+        \item Feature Extraction: 11 per channel $\times 2$ + 1 cross-channel = 23
+      \end{itemize}
+    \item \textbf{Data Preparation}
+      \begin{itemize}
+        \item kept extract$\_$ok = True only
+        \item for missing timing features (no positive peak, or no crossing): median fill + flagged
+        \item RobustScaler with arcsinh
+      \end{itemize}
+    \item \textbf{2D t-SNE}
+          \begin{itemize}
+            \item two hyperparameters: perplexity and max\_iter
+            \item scanned: perplexity 5 to 50; max\_iter 1000 and 2000
+            \item chosen: \textbf{perplexity 50, max\_iter 2000}
+              \begin{enumerate}
+                \item \textbf{0V:} KL divergence = 1.474
+                \item \textbf{50V:} KL divergence = 1.520
+                \item \textbf{100V:} KL divergence = 1.569
+              \end{enumerate}
+          \end{itemize}
+
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Updates}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \begin{enumerate}
+        \setcounter{enumi}{3}
+        \item \textbf{2D UMAP}
+          \begin{itemize}
+            \item two hyperparameters: n\_neighbors and min\_dist
+            \item checked for n\_neighbors 5 to 150; min\_dist 0 to 0.9
+            \item chosen: \textbf{n\_neighbors 15; min\_dist 0.5}
+          \end{itemize}
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \centering
+      \includegraphics[width=0.8\linewidth]{kdist.png}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.5em}
+
+  \begin{enumerate}
+    \setcounter{enumi}{4}
+    \item \textbf{DBSCAN}
+      \begin{itemize}
+        \item hyperparameters: eps and min\_samples
+        \item for a particular min\_samples, there is an optimal eps, given by the elbow of the k-distance curve
+        \item for each voltage, eps is chosen from min\_samples $\in \{10,20,30,50,80\}$
+        \item the best pair (eps, min\_samples) is chosen for which DBSCAN plot has least noise and ``good'' clusters
+      \end{itemize}
+  \end{enumerate}
+\end{frame}
+
+
+\begin{frame}{t-SNE Results}
+\centering
+\newcommand{\figw}{0.235\paperwidth}
+\newcommand{\figh}{0.30\paperheight}
+
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{tsne0.png}\\
+  {\scriptsize (a) t-SNE 0V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbscan_0V.png}\\
+  {\scriptsize (b) DBSCAN 0V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{tsne50.png}\\
+  {\scriptsize (c) t-SNE 50V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbscan_50V.png}\\
+  {\scriptsize (d) DBSCAN 50V}
+\end{minipage}
+
+\vspace{0.5cm}
+
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{tsne100.png}\\
+  {\scriptsize (e) t-SNE 100V}
+\end{minipage}\hspace{0.03\paperwidth}
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbscan_100V.png}\\
+  {\scriptsize (f) DBSCAN 100V}
+\end{minipage}
+\end{frame}
+
+\begin{frame}{UMAP Results}
+\centering
+\newcommand{\figw}{0.235\paperwidth}   % width of each figure cell
+\newcommand{\figh}{0.30\paperheight}   % max image height
+
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{umap_0V.png}\\
+  {\scriptsize (a) UMAP 0V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbumap_0V.png}\\
+  {\scriptsize (b) DBSCAN 0V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{umap_50V.png}\\
+  {\scriptsize (c) UMAP 50V}
+\end{minipage}\hfill
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbumap_50V.png}\\
+  {\scriptsize (d) DBSCAN 50V}
+\end{minipage}
+
+\vspace{0.5cm}
+
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{umap_100V.png}\\
+  {\scriptsize (e) UMAP 100V}
+\end{minipage}\hspace{0.03\paperwidth}
+\begin{minipage}{\figw}\centering
+  \includegraphics[height=\figh,keepaspectratio]{dbumap_100V.png}\\
+  {\scriptsize (f) DBSCAN 100V}
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Updated Timeline}
+  \begin{itemize}
+    \small
+    \done \textbf{-Oct18: }identify and extract the 23 features from the raw data (about 4000 events for each voltage)
+    \item \sout{\textbf{-Oct18: }select representative real pulses:}\\
+    \sout{(in the paper, 9 each for good, saturated, and pile-up; 3 each for noise and ringing)}
+    \done \textbf{-Oct26: }Apply t-SNE (2D) and DBSCAN as the baseline method.
+    \done \textbf{-Nov2: }UMAP (2D) and DBSCAN
+    \item \textbf{-Nov6: }Make labelled dataset for comparison
+    \item \textbf{-Nov9: }UMAP (2D)+  HDBSCAN
+    \item \textbf{-Nov16: }UMAP (kD) + HDBSCAN
+    \item \textbf{-Nov23: }Apply DBSCAN and HDBSCAN directly to the standardized 22-feature data.
+    \item Compare the clustering results and summarize the differences between the methods.
+  \end{itemize}
+\end{frame}
+\end{document}
